@@ -65,5 +65,8 @@ the last reset (power, reset, SW, USB, panic, WDT, low V).
 
 ## Transmit
 
+`TX=1 POWER=2 ./build.sh` sends about 7 dB louder, at the level of the CC1101 bridge, for devices
+that do not hear the bridge (banner `sx1262-p2-<commit>`). The default is the lowest power.
+
 Only a `TX=1` build transmits, and only on the tado network of a freedo installation with no
 commercial bridge on the air: two coordinators on PAN 0xABCD do not work (PORTING.md, Operation).

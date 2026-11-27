@@ -4,6 +4,8 @@
 #
 #   ./build.sh        receive only: no path reaches SetTx, banner (sx1262-rx-<commit>)
 #   TX=1 ./build.sh   with transmit, banner (sx1262-<commit>)
+#   TX=1 POWER=2 ./build.sh   transmit about 7 dB louder (-5..2, default -5, see sx1262.h),
+#                     banner (sx1262-p2-<commit>)
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,6 +22,12 @@ case "$TX" in
   1) kind=sx1262 ;;
   *) echo "TX must be 0 or 1" >&2; exit 1 ;;
 esac
+POWER="${POWER:--5}"
+case "$POWER" in
+  -5|-4|-3|-2|-1|0|1|2) ;;
+  *) echo "POWER must be -5..2" >&2; exit 1 ;;
+esac
+[ "$POWER" = -5 ] || kind="$kind-p$POWER"
 rev=$(git rev-parse --short HEAD)
 [ -z "$(git status --porcelain -- .)" ] || rev="$rev-dirty"
 BUILD="$kind-$rev"
@@ -43,7 +51,7 @@ docker run --rm -u "$(id -u):$(id -g)" \
     \$cli core list | grep -q 'esp32:esp32 *${CORE_VERSION}' || { \$cli core update-index; \$cli core install esp32:esp32@${CORE_VERSION}; }
     \$cli lib list | grep -q '^U8g2 *${U8G2_VERSION}' || \$cli lib install U8g2@${U8G2_VERSION}
     \$cli compile --fqbn '${FQBN}' --warnings default --output-dir build \
-      --build-property 'compiler.cpp.extra_flags=-DFIRMWARE_BUILD=${BUILD} -DSX1262_TX=${TX}' .
+      --build-property 'compiler.cpp.extra_flags=-DFIRMWARE_BUILD=${BUILD} -DSX1262_TX=${TX} -DSX1262_TX_POWER=${POWER}' .
   "
 grep -ao 'CC1101BRIDGE v[0-9.]* ([^)]*)' build/sx1262_bridge.ino.bin
 ls -l build/sx1262_bridge.ino.merged.bin

@@ -53,9 +53,15 @@ static const uint8_t SX_PACKET_VARIABLE = 0x01;  // length byte first, as PKTCTR
 
 // The lowest output power of the SX1262 PA, -9 dBm (paDutyCycle 2, hpMax 2, power -5). The
 // KCT8103L adds about 13 dB (the gain table of the Meshtastic firmware), so about +4 dBm leave the
-// antenna connector; the band allows +14 dBm e.r.p.
+// antenna connector; the band allows +14 dBm e.r.p. SX1262_TX_POWER sets the power value of
+// SetTxParams, about 1 dB a step: build.sh takes it as POWER, and POWER=2 sends about 7 dB more,
+// the level of the CC1101 bridge, for devices that do not hear the bridge.
 static const uint8_t SX_PA_CONFIG[4] = {0x02, 0x02, 0x00, 0x01};
-static const int8_t SX_TX_POWER = -5;
+#ifndef SX1262_TX_POWER
+#define SX1262_TX_POWER -5
+#endif
+static_assert(SX1262_TX_POWER >= -5 && SX1262_TX_POWER <= 2, "SX1262_TX_POWER must be -5..2");
+static const int8_t SX_TX_POWER = SX1262_TX_POWER;
 static const uint8_t SX_PA_RAMP_40US = 0x02;
 static const uint8_t SX_OCP_60MA = 0x18;
 
