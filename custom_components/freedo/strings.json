@@ -156,6 +156,13 @@
       "flow_limit_served": { "name": "Flow limit {circuit} active" },
       "flow_limit_computed": { "name": "Flow limit {circuit} computed" },
       "battery_voltage": { "name": "Battery voltage" },
+      "uplink_frames": { "name": "Uplink frames" },
+      "last_join": { "name": "Last join" },
+      "motor_load_voltage": { "name": "Motor load voltage" },
+      "motor_min_voltage": { "name": "Lowest motor run voltage" },
+      "router_solicitations": { "name": "Router solicitations" },
+      "downlinks_sent": { "name": "Downlinks sent" },
+      "downlinks_dropped": { "name": "Downlinks dropped" },
       "firmware_version": { "name": "Firmware version" },
       "heating_demand": { "name": "Heating demand" },
       "external_room_sensor": {

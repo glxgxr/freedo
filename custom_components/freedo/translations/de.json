@@ -202,6 +202,27 @@
       "battery_voltage": {
         "name": "Batteriespannung"
       },
+      "uplink_frames": {
+        "name": "Gesendete Pakete"
+      },
+      "last_join": {
+        "name": "Letzte Anmeldung"
+      },
+      "motor_load_voltage": {
+        "name": "Spannung unter Motorlast"
+      },
+      "motor_min_voltage": {
+        "name": "Min. Spannung Motorlauf"
+      },
+      "router_solicitations": {
+        "name": "Router-Anfragen"
+      },
+      "downlinks_sent": {
+        "name": "Gesendete Funkbefehle"
+      },
+      "downlinks_dropped": {
+        "name": "Verworfene Funkbefehle"
+      },
       "firmware_version": {
         "name": "Firmware-Version"
       },

@@ -1,5 +1,5 @@
-"""Sensors: device battery, boiler values, the boiler energy and gas estimates
-and the flow limit state."""
+"""Sensors: device battery, boiler values, the boiler energy and gas estimates,
+the flow limit state and the radio and motor diagnostics of the devices."""
 
 from __future__ import annotations
 
@@ -53,7 +53,11 @@ from .model import (
     node_calibration,
     node_firmware,
     node_humidity,
+    node_last_join,
+    node_telemetry_int,
     node_temperature,
+    node_uplink_frames,
+    radio_counter,
     room_temp_state,
     zone_demand_pct,
     zone_owner,
@@ -257,6 +261,71 @@ GAS_METER = FreedoSensorDescription(
 )
 
 
+# GET /api/health: radio counters of the daemon since it started, to follow
+# how often devices lose the coordinator and how many downlinks go unanswered.
+RADIO_SENSORS = tuple(
+    FreedoSensorDescription(
+        key=key,
+        translation_key=key,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data, counter=counter: radio_counter(data, counter),
+    )
+    for key, counter in (
+        ("router_solicitations", "routerSolicitationsAnswered"),
+        ("downlinks_sent", "sent"),
+        ("downlinks_dropped", "dropped"),
+    )
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class FreedoNodeSensorDescription(SensorEntityDescription):
+    value_fn: Callable[[FreedoData, str], Any]
+    valve_only: bool = False
+
+
+_MOTOR_VOLTAGE = {
+    "device_class": SensorDeviceClass.VOLTAGE,
+    "native_unit_of_measurement": UnitOfElectricPotential.MILLIVOLT,
+    "state_class": SensorStateClass.MEASUREMENT,
+    "entity_category": EntityCategory.DIAGNOSTIC,
+    "valve_only": True,
+}
+
+# GET /api/nodes: what a device costs its battery. The motor values come with
+# the d/<serial>/act report a valve sends after a motor run; the valve raises
+# its low voltage warning when the battery sags under the motor.
+NODE_SENSORS = (
+    FreedoNodeSensorDescription(
+        key="uplink_frames",
+        translation_key="uplink_frames",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=node_uplink_frames,
+    ),
+    FreedoNodeSensorDescription(
+        key="last_join",
+        translation_key="last_join",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=node_last_join,
+    ),
+    FreedoNodeSensorDescription(
+        key="motor_load_voltage",
+        translation_key="motor_load_voltage",
+        value_fn=lambda data, short: node_telemetry_int(data, short, "motor_load_mV"),
+        **_MOTOR_VOLTAGE,
+    ),
+    FreedoNodeSensorDescription(
+        key="motor_min_voltage",
+        translation_key="motor_min_voltage",
+        value_fn=lambda data, short: node_telemetry_int(data, short, "motor_run_min_mV"),
+        **_MOTOR_VOLTAGE,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: FreedoConfigEntry,
@@ -284,6 +353,12 @@ async def async_setup_entry(
         entities.append(DeviceTemperatureSensor(coordinator, short))
         if dev.get("kind") == KIND_VALVE:
             entities.append(CalibrationSensor(coordinator, short))
+        entities.extend(
+            NodeSensor(coordinator, short, d)
+            for d in NODE_SENSORS
+            if not d.valve_only or dev.get("kind") == KIND_VALVE
+        )
+    entities.extend(RadioSensor(coordinator, d) for d in RADIO_SENSORS)
     entities.extend(ZoneDemandSensor(coordinator, zone) for zone in data.heating_zones())
     entities.extend(
         ZoneRoomTemperatureSensor(coordinator, zone)
@@ -361,6 +436,33 @@ class BoilerSensor(FreedoEntity, SensorEntity):
             return None
         outdoor = (self.coordinator.data.boiler.get("flowLimit") or {}).get("outdoor") or {}
         return {"at": outdoor.get("at"), "stale": outdoor.get("stale")}
+
+
+class RadioSensor(FreedoEntity, SensorEntity):
+    entity_description: FreedoSensorDescription
+
+    def __init__(self, coordinator: FreedoCoordinator, description: FreedoSensorDescription) -> None:
+        super().__init__(coordinator, f"radio_{description.key}")
+        self.entity_description = description
+        self._attr_device_info = self.hub_device()
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.coordinator.data)
+
+
+class NodeSensor(FreedoNodeEntity, SensorEntity):
+    entity_description: FreedoNodeSensorDescription
+
+    def __init__(
+        self, coordinator: FreedoCoordinator, short: str, description: FreedoNodeSensorDescription
+    ) -> None:
+        super().__init__(coordinator, short, description.key)
+        self.entity_description = description
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.value_fn(self.coordinator.data, self._short)
 
 
 class GasSensor(BoilerSensor):

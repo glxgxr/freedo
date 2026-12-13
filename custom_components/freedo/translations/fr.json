@@ -202,6 +202,27 @@
       "battery_voltage": {
         "name": "Tension de la batterie"
       },
+      "uplink_frames": {
+        "name": "Trames envoyées"
+      },
+      "last_join": {
+        "name": "Dernière connexion"
+      },
+      "motor_load_voltage": {
+        "name": "Tension charge moteur"
+      },
+      "motor_min_voltage": {
+        "name": "Tension min. moteur"
+      },
+      "router_solicitations": {
+        "name": "Sollicitations routeur"
+      },
+      "downlinks_sent": {
+        "name": "Commandes radio envoyées"
+      },
+      "downlinks_dropped": {
+        "name": "Commandes radio perdues"
+      },
       "firmware_version": {
         "name": "Micrologiciel"
       },

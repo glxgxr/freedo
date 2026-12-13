@@ -4,6 +4,7 @@ The fixtures are synthetic and follow the JSON the daemon writes.
 """
 
 import copy
+from datetime import UTC, datetime
 
 import pytest
 
@@ -26,8 +27,12 @@ from model import (
     node_display,
     node_firmware,
     node_humidity,
+    node_last_join,
+    node_telemetry_int,
     node_temperature,
+    node_uplink_frames,
     outdoor_payload,
+    radio_counter,
     parse,
     room_temp_paused,
     room_temp_payload,
@@ -246,6 +251,31 @@ def test_parse():
     assert list(d.fallback) == [2]
     assert d.away is True
     assert d.offline_schedule is None
+
+
+
+def test_radio_and_link_diagnostics():
+    health = {**HEALTH, "routerSolicitationsAnswered": 12, "downlink": {"sent": 30, "dropped": 4}}
+    nodes = copy.deepcopy(NODES)
+    nodes[0].update(RxCounter=1234, SessionIssued=True, SessionIssuedUnix=1700000000)
+    nodes[0]["Telemetry"].update(motor_load_mV="2473", motor_run_min_mV="2259")
+    nodes[1].update(RxCounter=0, SessionIssued=False, SessionIssuedUnix=0)
+    d = parse(health, ZONES, nodes, BOILER, HOME)
+    assert radio_counter(d, "routerSolicitationsAnswered") == 12
+    assert radio_counter(d, "sent") == 30
+    assert radio_counter(d, "dropped") == 4
+    assert node_uplink_frames(d, "aaaa") == 1234
+    # A counter of 0 is a device the daemon heard no frame from yet.
+    assert node_uplink_frames(d, "bbbb") is None
+    assert node_last_join(d, "aaaa") == datetime(2023, 11, 14, 22, 13, 20, tzinfo=UTC)
+    assert node_last_join(d, "bbbb") is None
+    assert node_telemetry_int(d, "aaaa", "motor_load_mV") == 2473
+    assert node_telemetry_int(d, "aaaa", "motor_run_min_mV") == 2259
+    assert node_telemetry_int(d, "bbbb", "motor_load_mV") is None
+    assert node_telemetry_int(d, "zzzz", "motor_load_mV") is None
+    # A daemon without the counters gives no value.
+    assert radio_counter(data(), "routerSolicitationsAnswered") is None
+    assert radio_counter(data(), "dropped") is None
 
 
 def test_install_devices():

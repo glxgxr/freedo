@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import time
+from datetime import UTC, datetime, time
 from typing import Any
 
 KIND_HEATING = "heating"
@@ -172,6 +172,9 @@ class FreedoData:
     # GET /api/presets "presets": the program presets, the active one flagged.
     # None on a daemon without the route.
     presets: list[dict[str, Any]] | None = None
+    # GET /api/health radio counters since the daemon started:
+    # routerSolicitationsAnswered and downlink (sent, dropped).
+    radio: dict[str, Any] = field(default_factory=dict)
 
     @property
     def hot_water_zone(self) -> Zone | None:
@@ -254,6 +257,10 @@ def parse(
             data.devices[dev["short"]] = dict(dev)
     for fb in health.get("zoneFallback") or []:
         data.fallback[int(fb["zone"])] = dict(fb)
+    data.radio = {
+        "routerSolicitationsAnswered": health.get("routerSolicitationsAnswered"),
+        "downlink": dict(health.get("downlink") or {}),
+    }
     return data
 
 
@@ -297,6 +304,35 @@ def node_firmware(data: FreedoData, short: str) -> str | None:
     reports (Telemetry fw_run_version), else the build hash (fw_build_hash)."""
     telemetry = (data.nodes.get(short) or {}).get("Telemetry") or {}
     return telemetry.get("fw_run_version") or telemetry.get("fw_build_hash")
+
+
+def node_telemetry_int(data: FreedoData, short: str, key: str) -> int | None:
+    """A decimal Telemetry value of a device, None until the device reports it."""
+    value = ((data.nodes.get(short) or {}).get("Telemetry") or {}).get(key, "")
+    return int(value) if value.isdigit() else None
+
+
+def node_uplink_frames(data: FreedoData, short: str) -> int | None:
+    """The anti-replay counter of the last frame of a device. The device counts
+    every secured frame it sends and starts again at zero after a power cycle,
+    so the rate shows how much it transmits. None before its first frame."""
+    return (data.nodes.get(short) or {}).get("RxCounter") or None
+
+
+def node_last_join(data: FreedoData, short: str) -> datetime | None:
+    """When the daemon last served the device a session on auth/token, which a
+    device asks on every (re)join. None before the first one."""
+    node = data.nodes.get(short) or {}
+    at = node.get("SessionIssuedUnix")
+    return datetime.fromtimestamp(at, UTC) if node.get("SessionIssued") and at else None
+
+
+def radio_counter(data: FreedoData, key: str) -> int | None:
+    """A radio counter of GET /api/health: routerSolicitationsAnswered, or
+    sent or dropped of the downlink."""
+    if key == "routerSolicitationsAnswered":
+        return data.radio.get(key)
+    return (data.radio.get("downlink") or {}).get(key)
 
 
 def zone_current_temperature(data: FreedoData, zone: Zone) -> float | None:
